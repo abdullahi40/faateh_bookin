@@ -1,0 +1,295 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  HOST
+  ADMIN
+}
+
+enum HostApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RoomStatus {
+  OPEN
+  BOOKED
+  MAINTENANCE
+  INACTIVE
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  IN_BOOKING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum BookingSource {
+  ONLINE
+  OFFLINE
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  EVC_PLUS
+  ZAAD
+  SAHAL
+}
+
+model User {
+  id BigInt @id @default(autoincrement())
+  firstName String @db.VarChar(100) @map("first_name")
+  lastName String @db.VarChar(100) @map("last_name")
+  email String @unique @db.VarChar(255)
+  phone String? @db.VarChar(30)
+  passwordHash String @db.VarChar(255) @map("password_hash")
+  role UserRole @default(USER)
+  avatarUrl String? @map("avatar_url")
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  hostApplication HostApplication?
+  hotels Hotel[]
+  bookings Booking[]
+  reviews Review[]
+  @@map("users")
+}
+
+model HostApplication {
+  id BigInt @id @default(autoincrement())
+  userId BigInt @unique @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hotelName String @db.VarChar(255) @map("hotel_name")
+  hotelEmail String @db.VarChar(255) @map("hotel_email")
+  managementPhone String @db.VarChar(30) @map("management_phone")
+  city String @db.VarChar(150)
+  district String @db.VarChar(150)
+  address String
+  description String?
+  status HostApplicationStatus @default(PENDING)
+  rejectionReason String? @map("rejection_reason")
+  reviewedAt DateTime? @map("reviewed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([status])
+  @@map("host_applications")
+}
+
+model Hotel {
+  id BigInt @id @default(autoincrement())
+  hostId BigInt @map("host_id")
+  host User @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  name String @db.VarChar(255)
+  slug String @unique @db.VarChar(255)
+  description String?
+  city String @db.VarChar(150)
+  district String @db.VarChar(150)
+  address String?
+  mapUrl String? @map("map_url")
+  latitude Decimal? @db.Decimal(9, 6)
+  longitude Decimal? @db.Decimal(9, 6)
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  images HotelImage[]
+  amenities HotelAmenity[]
+  rooms Room[]
+  bookings Booking[]
+  reviews Review[]
+  paymentAccounts PaymentAccount[]
+  @@index([hostId])
+  @@index([city])
+  @@index([isActive])
+  @@map("hotels")
+}
+
+model PaymentAccount {
+  id BigInt @id @default(autoincrement())
+  hotelId BigInt @map("hotel_id")
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  method PaymentMethod
+  accountNumber String @map("account_number")
+  label String? @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([hotelId])
+  @@map("payment_accounts")
+}
+
+model HotelImage {
+  id BigInt @id @default(autoincrement())
+  hotelId BigInt @map("hotel_id")
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  imageUrl String @map("image_url")
+  cloudinaryPublicId String @map("cloudinary_public_id")
+  caption String? @db.VarChar(255)
+  position Int @default(0)
+  isPrimary Boolean @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([hotelId, position])
+  @@index([hotelId])
+  @@map("hotel_images")
+}
+
+model Room {
+  id BigInt @id @default(autoincrement())
+  hotelId BigInt @map("hotel_id")
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(255)
+  roomType String @db.VarChar(100) @map("room_type")
+  description String?
+  pricePerNight Decimal @db.Decimal(10, 2) @map("price_per_night")
+  capacity Int @default(1)
+  beds Int @default(1)
+  status RoomStatus @default(OPEN)
+  images RoomImage[]
+  amenities RoomAmenity[]
+  bookings Booking[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([hotelId])
+  @@index([status])
+  @@map("rooms")
+}
+
+model RoomImage {
+  id BigInt @id @default(autoincrement())
+  roomId BigInt @map("room_id")
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  imageUrl String @map("image_url")
+  cloudinaryPublicId String @map("cloudinary_public_id")
+  caption String? @db.VarChar(255)
+  position Int @default(0)
+  isPrimary Boolean @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([roomId, position])
+  @@index([roomId])
+  @@map("room_images")
+}
+
+model Amenity {
+  id BigInt @id @default(autoincrement())
+  name String @unique @db.VarChar(100)
+  slug String @unique @db.VarChar(100)
+  category String? @db.VarChar(100)
+  hotels HotelAmenity[]
+  rooms RoomAmenity[]
+  @@map("amenities")
+}
+
+model HotelAmenity {
+  hotelId BigInt @map("hotel_id")
+  amenityId BigInt @map("amenity_id")
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  amenity Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  @@id([hotelId, amenityId])
+  @@map("hotel_amenities")
+}
+
+model RoomAmenity {
+  roomId BigInt @map("room_id")
+  amenityId BigInt @map("amenity_id")
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  amenity Amenity @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+  @@id([roomId, amenityId])
+  @@map("room_amenities")
+}
+
+model Booking {
+  id BigInt @id @default(autoincrement())
+  userId BigInt @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  hotelId BigInt @map("hotel_id")
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  roomId BigInt @map("room_id")
+  room Room @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  checkIn DateTime @db.Date @map("check_in")
+  checkOut DateTime @db.Date @map("check_out")
+  guests Int @default(1)
+  numberOfNights Int @map("number_of_nights")
+  roomPrice Decimal @db.Decimal(10, 2) @map("room_price")
+  totalAmount Decimal @db.Decimal(12, 2) @map("total_amount")
+  depositPercent Int @default(30) @map("deposit_percentage")
+  depositAmount Decimal @db.Decimal(12, 2) @map("deposit_amount")
+  remainingAmount Decimal @db.Decimal(12, 2) @map("remaining_amount")
+  siteFeePercent Int @default(10) @map("site_fee_percent")
+  siteFeeAmount Decimal @db.Decimal(12, 2) @default(0) @map("site_fee_amount")
+  hotelPayoutAmount Decimal @db.Decimal(12, 2) @default(0) @map("hotel_payout_amount")
+  siteFeePaid Boolean @default(false) @map("site_fee_paid")
+  currency String @default("USD") @db.Char(3)
+  status BookingStatus @default(PENDING_PAYMENT)
+  paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
+  source BookingSource @default(ONLINE)
+  notes String?
+  payment Payment?
+  review Review?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([roomId, checkIn, checkOut])
+  @@index([userId])
+  @@index([hotelId])
+  @@index([status])
+  @@map("bookings")
+}
+
+model Payment {
+  id BigInt @id @default(autoincrement())
+  bookingId BigInt @unique @map("booking_id")
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount Decimal @db.Decimal(12, 2)
+  currency String @default("USD") @db.Char(3)
+  method PaymentMethod
+  status PaymentStatus @default(PENDING)
+  senderNumber String? @map("sender_number")
+  transactionReference String? @map("transaction_reference")
+  paidAt DateTime? @map("paid_at")
+  receipts PaymentReceipt[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([status])
+  @@map("payments")
+}
+
+model PaymentReceipt {
+  id BigInt @id @default(autoincrement())
+  paymentId BigInt @map("payment_id")
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  imageUrl String @map("image_url")
+  cloudinaryPublicId String @map("cloudinary_public_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("payment_receipts")
+}
+
+model Review {
+  id BigInt @id @default(autoincrement())
+  hotelId BigInt @map("hotel_id")
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  userId BigInt @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingId BigInt @unique @map("booking_id")
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  rating Int @db.SmallInt
+  comment String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@unique([hotelId, userId])
+  @@index([hotelId])
+  @@map("reviews")
+}
